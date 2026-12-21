@@ -16,6 +16,9 @@ const api: DevNoteAPI = {
   updateTodoCount: (count: number) => ipcRenderer.invoke('ball:update-todo-count', count),
   quitApp: () => ipcRenderer.invoke('app:quit'),
   openDataDir: () => ipcRenderer.invoke('app:open-data-dir'),
+  translateText: (text: string) => ipcRenderer.invoke('translate:text', text),
+  openYoudao: (query?: string) => ipcRenderer.invoke('translate:open-youdao', query),
+  pickYoudaoPath: () => ipcRenderer.invoke('translate:pick-youdao-path'),
   onSettingsSync: (callback: (patch: Partial<AppSettings>) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, patch: Partial<AppSettings>) => {
       callback(patch);

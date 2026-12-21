@@ -1,6 +1,8 @@
 import {
   app,
   BrowserWindow,
+  clipboard,
+  dialog,
   globalShortcut,
   ipcMain,
   Menu,
@@ -11,7 +13,13 @@ import {
 } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { AppSettings, BallPosition, NoteStoreData, WindowBounds } from '../src/types/note';
+import type {
+  AppSettings,
+  BallPosition,
+  NoteStoreData,
+  TranslateResult,
+  WindowBounds,
+} from '../src/types/note';
 
 const BALL_SIZE = 72;
 const EDGE_MARGIN = 12;
@@ -23,6 +31,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   autoRollover: true,
   launchAtLogin: false,
   shortcut: 'Alt+N',
+  youdaoPath: 'C:\\Users\\Public\\Desktop\\网易有道翻译.lnk',
 };
 
 const DEFAULT_BOUNDS: WindowBounds = {
@@ -244,12 +253,158 @@ function togglePanel(): void {
   }
 }
 
+function resolveYoudaoPath(): string | null {
+  const candidates: string[] = [];
+  if (currentStore.settings.youdaoPath) {
+    candidates.push(currentStore.settings.youdaoPath);
+  }
+  candidates.push(
+    'C:\\Users\\Public\\Desktop\\网易有道翻译.lnk',
+    'D:\\LenovoSoftstore\\Install\\wangyiweidaofanyi\\YoudaoDict.exe',
+    path.join(app.getPath('desktop'), '网易有道翻译.lnk'),
+    path.join(app.getPath('desktop'), '网易有道词典.lnk')
+  );
+
+  for (const candidate of candidates) {
+    if (candidate && fs.existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+async function openYoudaoApp(
+  query?: string
+): Promise<{ ok: boolean; path?: string; error?: string }> {
+  if (query && query.trim()) {
+    clipboard.writeText(query.trim());
+  }
+  const target = resolveYoudaoPath();
+  if (!target) {
+    return { ok: false, error: '未找到有道快捷方式，请在设置中选择有道程序或快捷方式' };
+  }
+  const errMsg = await shell.openPath(target);
+  if (errMsg) {
+    return { ok: false, path: target, error: errMsg };
+  }
+  return { ok: true, path: target };
+}
+
+async function translateTextInMain(raw: string): Promise<TranslateResult> {
+  const text = raw.trim();
+  if (!text) {
+    return { ok: false, result: '', error: '请输入需要翻译的内容' };
+  }
+  const hasChinese = /[\u4e00-\u9fa5]/.test(text);
+  const direction: 'zh2en' | 'en2zh' = hasChinese ? 'zh2en' : 'en2zh';
+  const sourceLang = hasChinese ? 'zh-CN' : 'en';
+  const targetLang = hasChinese ? 'en' : 'zh-CN';
+
+  // 1) 优先有道词典联想接口（单词/短语极快，国内直连稳定）
+  if (!text.includes('\n') && text.length <= 45) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 3500);
+      const url = `https://dict.youdao.com/suggest?num=2&ver=3.0&doctype=json&cache=false&le=en&q=${encodeURIComponent(
+        text
+      )}`;
+      const res = await fetch(url, { signal: controller.signal });
+      clearTimeout(timer);
+      if (res.ok) {
+        const json = (await res.json()) as {
+          data?: { entries?: Array<{ entry?: string; explain?: string }> };
+        };
+        const entries = json.data?.entries ?? [];
+        const exact =
+          entries.find((e) => e.entry?.toLowerCase() === text.toLowerCase()) ?? entries[0];
+        if (exact?.explain && entries.length > 0 && text.split(/\s+/).length <= 3) {
+          return {
+            ok: true,
+            result: exact.explain,
+            direction,
+            source: '有道词典',
+          };
+        }
+      }
+    } catch {
+      // 自动降级到整句翻译
+    }
+  }
+
+  // 2) 整句翻译：MyMemory 免费接口（国内直连稳定）
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    const langPair = hasChinese ? 'zh-CN|en' : 'en|zh-CN';
+    const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(
+      text
+    )}&langpair=${encodeURIComponent(langPair)}`;
+    const res = await fetch(url, { signal: controller.signal });
+    clearTimeout(timer);
+    if (res.ok) {
+      const json = (await res.json()) as {
+        responseData?: { translatedText?: string };
+      };
+      const translated = json.responseData?.translatedText?.trim();
+      if (translated) {
+        return {
+          ok: true,
+          result: translated,
+          direction,
+          source: '在线翻译',
+        };
+      }
+    }
+  } catch {
+    // 尝试备用路线
+  }
+
+  // 3) 备用：Google Translate 免 Key 接口
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4500);
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${sourceLang}&tl=${targetLang}&dt=t&q=${encodeURIComponent(
+      text
+    )}`;
+    const res = await fetch(url, { signal: controller.signal });
+    clearTimeout(timer);
+    if (res.ok) {
+      const json = (await res.json()) as unknown[];
+      const segments = Array.isArray(json[0]) ? (json[0] as Array<[string]>) : [];
+      const merged = segments.map((s) => s[0]).join('').trim();
+      if (merged) {
+        return {
+          ok: true,
+          result: merged,
+          direction,
+          source: 'Google 翻译',
+        };
+      }
+    }
+  } catch {
+    // ignore
+  }
+
+  return {
+    ok: false,
+    result: '',
+    direction,
+    error: '在线翻译超时，可点击右上角「打开有道」直接用本地客户端翻译',
+  };
+}
+
 function updateTrayMenu(): void {
   if (!tray) return;
   const menu = Menu.buildFromTemplate([
     {
       label: '展开 / 收起每日便签 (Alt+N)',
       click: () => togglePanel(),
+    },
+    {
+      label: '打开网易有道翻译',
+      click: () => {
+        void openYoudaoApp();
+      },
     },
     {
       label: '显示悬浮球',
@@ -544,6 +699,27 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle('app:open-data-dir', () => {
     shell.openPath(app.getPath('userData'));
+  });
+
+  ipcMain.handle('translate:text', (_event, text: string) => {
+    return translateTextInMain(text);
+  });
+
+  ipcMain.handle('translate:open-youdao', (_event, query?: string) => {
+    return openYoudaoApp(query);
+  });
+
+  ipcMain.handle('translate:pick-youdao-path', async () => {
+    const res = await dialog.showOpenDialog({
+      title: '选择网易有道翻译快捷方式或可执行文件',
+      properties: ['openFile'],
+      filters: [{ name: '快捷方式或程序', extensions: ['lnk', 'exe'] }],
+    });
+    if (res.canceled || res.filePaths.length === 0) return null;
+    const chosen = res.filePaths[0];
+    currentStore.settings.youdaoPath = chosen;
+    writeStoreToDisk(currentStore);
+    return chosen;
   });
 }
 

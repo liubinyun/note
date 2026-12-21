@@ -5,6 +5,7 @@ import { SettingsPopover } from './components/SettingsPopover';
 import { SmartImportModal } from './components/SmartImportModal';
 import { TaskCard } from './components/TaskCard';
 import { TitleBar } from './components/TitleBar';
+import { TranslateDrawer } from './components/TranslateDrawer';
 import type { AppSettings, NoteStoreData, TaskItem, TaskPriority } from './types/note';
 import { getTodayString, shiftDateKey } from './utils/date';
 import { buildDailyMarkdown, parseQuickTaskInput } from './utils/parser';
@@ -87,6 +88,7 @@ export function App() {
   const [groupByCategory, setGroupByCategory] = useState(true);
   const [smartImportOpen, setSmartImportOpen] = useState(false);
   const [smartImportInitial, setSmartImportInitial] = useState('');
+  const [translateOpen, setTranslateOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [copiedReport, setCopiedReport] = useState(false);
 
@@ -380,9 +382,11 @@ export function App() {
           theme={theme}
           alwaysOnTop={settings.alwaysOnTop}
           copiedReport={copiedReport}
+          translateOpen={translateOpen}
           settingsOpen={settingsOpen}
           onTogglePin={() => updateSettings({ alwaysOnTop: !settings.alwaysOnTop })}
           onCopyReport={() => void handleCopyReport()}
+          onToggleTranslate={() => setTranslateOpen((v) => !v)}
           onToggleSettings={() => setSettingsOpen((v) => !v)}
           onMinimize={() => void window.devNoteAPI?.collapseToBall()}
           onHideToTray={() => void window.devNoteAPI?.collapseToBall()}
@@ -395,10 +399,41 @@ export function App() {
               theme={theme}
               settings={settings}
               onUpdateSettings={updateSettings}
+              onPickYoudaoPath={async () => {
+                const chosen = await window.devNoteAPI?.pickYoudaoPath();
+                if (chosen) {
+                  updateSettings({ youdaoPath: chosen });
+                }
+              }}
               onOpenDataDir={() => void window.devNoteAPI?.openDataDir()}
               onQuitApp={() => void window.devNoteAPI?.quitApp()}
             />
           </div>
+        )}
+
+        {/* 快捷翻译抽屉（内置中英快译 + 一键唤起网易有道翻译） */}
+        {translateOpen && (
+          <TranslateDrawer
+            theme={theme}
+            onClose={() => setTranslateOpen(false)}
+            onAddAsTask={(text) => {
+              const maxOrder = dayTasks.reduce((max, t) => Math.max(max, t.order), 0);
+              commitTasks((prev) => [
+                ...prev,
+                {
+                  id: crypto.randomUUID(),
+                  title: text,
+                  note: '',
+                  completed: false,
+                  createdAt: new Date().toISOString(),
+                  date: selectedDate,
+                  priority: 'normal',
+                  tags: ['日常待办'],
+                  order: maxOrder + 1,
+                },
+              ]);
+            }}
+          />
         )}
 
         {/* 日期切换与进度条 */}

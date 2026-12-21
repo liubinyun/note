@@ -1,4 +1,4 @@
-import { FolderOpen, Keyboard, Power, RotateCcw } from 'lucide-react';
+import { FolderOpen, Keyboard, Languages, Power, RotateCcw } from 'lucide-react';
 import type { AppSettings, ThemeId } from '../types/note';
 import { THEMES, type ThemePalette } from '../utils/themes';
 
@@ -6,6 +6,7 @@ interface SettingsPopoverProps {
   theme: ThemePalette;
   settings: AppSettings;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
+  onPickYoudaoPath: () => void;
   onOpenDataDir: () => void;
   onQuitApp: () => void;
 }
@@ -14,6 +15,7 @@ export function SettingsPopover({
   theme,
   settings,
   onUpdateSettings,
+  onPickYoudaoPath,
   onOpenDataDir,
   onQuitApp,
 }: SettingsPopoverProps) {
@@ -96,6 +98,23 @@ export function SettingsPopover({
             className="accent-indigo-500 w-3.5 h-3.5 cursor-pointer"
           />
         </label>
+      </div>
+
+      {/* 有道快捷方式绑定 */}
+      <div
+        className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-[11px] mb-2 ${theme.cardBg} ${theme.textMuted}`}
+      >
+        <span className="flex items-center gap-1.5 min-w-0 truncate" title={settings.youdaoPath || '自动探测网易有道翻译'}>
+          <Languages className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">有道快捷方式</span>
+        </span>
+        <button
+          type="button"
+          onClick={onPickYoudaoPath}
+          className={`shrink-0 px-2 py-0.5 rounded-md text-[10px] font-medium cursor-pointer ${theme.accentSoftBg} ${theme.accentText}`}
+        >
+          修改
+        </button>
       </div>
 
       {/* 快捷键说明 */}

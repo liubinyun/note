@@ -25,6 +25,15 @@ export interface AppSettings {
   autoRollover: boolean;
   launchAtLogin: boolean;
   shortcut: string;
+  youdaoPath?: string;
+}
+
+export interface TranslateResult {
+  ok: boolean;
+  result: string;
+  direction?: 'zh2en' | 'en2zh';
+  source?: string;
+  error?: string;
 }
 
 export interface WindowBounds {
@@ -63,6 +72,9 @@ export interface DevNoteAPI {
   updateTodoCount: (count: number) => Promise<void>;
   quitApp: () => Promise<void>;
   openDataDir: () => Promise<void>;
+  translateText: (text: string) => Promise<TranslateResult>;
+  openYoudao: (query?: string) => Promise<{ ok: boolean; path?: string; error?: string }>;
+  pickYoudaoPath: () => Promise<string | null>;
   onSettingsSync: (
     callback: (patch: Partial<AppSettings>) => void
   ) => () => void;

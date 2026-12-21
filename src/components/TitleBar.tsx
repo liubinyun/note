@@ -1,13 +1,15 @@
-import { Check, ClipboardCheck, Copy, Minus, Pin, Settings, X } from 'lucide-react';
+import { Check, ClipboardCheck, Copy, Languages, Minus, Pin, Settings, X } from 'lucide-react';
 import type { ThemePalette } from '../utils/themes';
 
 interface TitleBarProps {
   theme: ThemePalette;
   alwaysOnTop: boolean;
   copiedReport: boolean;
+  translateOpen: boolean;
   settingsOpen: boolean;
   onTogglePin: () => void;
   onCopyReport: () => void;
+  onToggleTranslate: () => void;
   onToggleSettings: () => void;
   onMinimize: () => void;
   onHideToTray: () => void;
@@ -17,9 +19,11 @@ export function TitleBar({
   theme,
   alwaysOnTop,
   copiedReport,
+  translateOpen,
   settingsOpen,
   onTogglePin,
   onCopyReport,
+  onToggleTranslate,
   onToggleSettings,
   onMinimize,
   onHideToTray,
@@ -41,6 +45,20 @@ export function TitleBar({
       </div>
 
       <div className="app-no-drag flex items-center gap-1">
+        <button
+          type="button"
+          onClick={onToggleTranslate}
+          title="快捷翻译 / 打开网易有道翻译"
+          className={`h-7 px-2 rounded-lg text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer ${
+            translateOpen
+              ? `${theme.accentSoftBg} ${theme.accentText}`
+              : `${theme.textSecondary} hover:bg-black/5`
+          }`}
+        >
+          <Languages className="w-3.5 h-3.5" />
+          <span>翻译</span>
+        </button>
+
         <button
           type="button"
           onClick={onCopyReport}
