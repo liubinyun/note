@@ -1,0 +1,579 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Flag, Plus, Search, Sparkles, X } from 'lucide-react';
+import { DateNavigator } from './components/DateNavigator';
+import { SettingsPopover } from './components/SettingsPopover';
+import { TaskCard } from './components/TaskCard';
+import { TitleBar } from './components/TitleBar';
+import type { AppSettings, NoteStoreData, TaskItem, TaskPriority } from './types/note';
+import { getTodayString, shiftDateKey } from './utils/date';
+import { buildDailyMarkdown, parseQuickTaskInput } from './utils/parser';
+import { PRIORITY_META, PRIORITY_ORDER, THEMES } from './utils/themes';
+
+type FilterStatus = 'all' | 'todo' | 'done';
+
+const LOCAL_STORAGE_KEY = 'devnote-browser-fallback-v1';
+
+const DEFAULT_SETTINGS: AppSettings = {
+  theme: 'midnight',
+  opacity: 0.96,
+  alwaysOnTop: false,
+  autoRollover: true,
+  launchAtLogin: false,
+  shortcut: 'Alt+N',
+};
+
+function createStarterTasks(today: string): TaskItem[] {
+  const now = new Date().toISOString();
+  return [
+    {
+      id: crypto.randomUUID(),
+      title: '梳理今日核心开发任务，拆出最小可交付项',
+      note: '支持双击修改标题、点击右侧按钮添加备注或切换优先级',
+      completed: false,
+      createdAt: now,
+      date: today,
+      priority: 'high',
+      tags: ['plan'],
+      order: 1,
+    },
+    {
+      id: crypto.randomUUID(),
+      title: '试试底部快捷输入：支持 #标签 与 !高 / !紧急',
+      note: '例如输入：修复登录态刷新异常 #bug !紧急',
+      completed: false,
+      createdAt: now,
+      date: today,
+      priority: 'normal',
+      tags: ['tips'],
+      order: 2,
+    },
+  ];
+}
+
+function rolloverTasks(tasks: TaskItem[], today: string): { tasks: TaskItem[]; changed: boolean } {
+  let changed = false;
+  const maxOrderToday = tasks
+    .filter((t) => t.date === today)
+    .reduce((max, t) => Math.max(max, t.order), 0);
+  let nextOrder = maxOrderToday + 1;
+
+  const updated = tasks.map((task) => {
+    if (!task.completed && task.date < today) {
+      changed = true;
+      return {
+        ...task,
+        rolledFrom: task.rolledFrom ?? task.date,
+        date: today,
+        order: nextOrder++,
+      };
+    }
+    return task;
+  });
+
+  return { tasks: updated, changed };
+}
+
+export function App() {
+  const [ready, setReady] = useState(false);
+  const [tasks, setTasks] = useState<TaskItem[]>([]);
+  const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
+  const [selectedDate, setSelectedDate] = useState<string>(getTodayString);
+  const [filterStatus, setFilterStatus] = useState<FilterStatus>('all');
+  const [activeTag, setActiveTag] = useState<string | null>(null);
+  const [searchText, setSearchText] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [copiedReport, setCopiedReport] = useState(false);
+
+  const [inputText, setInputText] = useState('');
+  const [inputPriority, setInputPriority] = useState<TaskPriority>('normal');
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const theme = THEMES[settings.theme] ?? THEMES.midnight;
+
+  const persistStore = useCallback((nextTasks: TaskItem[], nextSettings: AppSettings) => {
+    const payload: NoteStoreData = {
+      version: 1,
+      tasks: nextTasks,
+      settings: nextSettings,
+      lastRolloverDate: getTodayString(),
+    };
+    if (window.devNoteAPI) {
+      void window.devNoteAPI.saveData(payload);
+    } else {
+      localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(payload));
+    }
+  }, []);
+
+  // 初始化加载数据
+  useEffect(() => {
+    let mounted = true;
+    const init = async () => {
+      const today = getTodayString();
+      let loaded: NoteStoreData | null = null;
+
+      if (window.devNoteAPI) {
+        loaded = await window.devNoteAPI.loadData();
+      } else {
+        const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
+        if (raw) {
+          try {
+            loaded = JSON.parse(raw) as NoteStoreData;
+          } catch {
+            loaded = null;
+          }
+        }
+      }
+
+      if (!mounted) return;
+
+      const mergedSettings: AppSettings = {
+        ...DEFAULT_SETTINGS,
+        ...(loaded?.settings ?? {}),
+      };
+
+      let initialTasks = loaded?.tasks ?? [];
+      if (initialTasks.length === 0 && !loaded?.lastRolloverDate) {
+        initialTasks = createStarterTasks(today);
+      }
+
+      let shouldSave = initialTasks.length > 0 && !loaded?.lastRolloverDate;
+      if (mergedSettings.autoRollover) {
+        const rolled = rolloverTasks(initialTasks, today);
+        initialTasks = rolled.tasks;
+        if (rolled.changed) shouldSave = true;
+      }
+
+      setSettings(mergedSettings);
+      setTasks(initialTasks);
+      setReady(true);
+
+      if (shouldSave) {
+        persistStore(initialTasks, mergedSettings);
+      }
+    };
+
+    void init();
+
+    const unsubscribe = window.devNoteAPI?.onSettingsSync((patch) => {
+      setSettings((prev) => ({ ...prev, ...patch }));
+    });
+
+    return () => {
+      mounted = false;
+      unsubscribe?.();
+    };
+  }, [persistStore]);
+
+  // 更新数据并落盘
+  const commitTasks = useCallback(
+    (updater: (prev: TaskItem[]) => TaskItem[]) => {
+      setTasks((prev) => {
+        const next = updater(prev);
+        persistStore(next, settings);
+        return next;
+      });
+    },
+    [persistStore, settings]
+  );
+
+  const updateSettings = useCallback(
+    (patch: Partial<AppSettings>) => {
+      setSettings((prev) => {
+        const next = { ...prev, ...patch };
+        if (patch.alwaysOnTop !== undefined) {
+          void window.devNoteAPI?.setAlwaysOnTop(patch.alwaysOnTop);
+        }
+        if (patch.opacity !== undefined) {
+          void window.devNoteAPI?.setOpacity(patch.opacity);
+        }
+        if (patch.launchAtLogin !== undefined) {
+          void window.devNoteAPI?.setLaunchAtLogin(patch.launchAtLogin);
+        }
+        persistStore(tasks, next);
+        return next;
+      });
+    },
+    [persistStore, tasks]
+  );
+
+  // 当前日期的任务列表
+  const dayTasks = useMemo(() => {
+    return tasks
+      .filter((t) => t.date === selectedDate)
+      .sort((a, b) => {
+        if (a.completed !== b.completed) return a.completed ? 1 : -1;
+        return a.order - b.order;
+      });
+  }, [tasks, selectedDate]);
+
+  // 历史未完成任务数量（手动顺延用）
+  const pendingRolloverCount = useMemo(() => {
+    const today = getTodayString();
+    return tasks.filter((t) => !t.completed && t.date < today).length;
+  }, [tasks]);
+
+  // 当日标签汇总
+  const dayTags = useMemo(() => {
+    const set = new Set<string>();
+    for (const t of dayTasks) {
+      for (const tag of t.tags) set.add(tag);
+    }
+    return Array.from(set);
+  }, [dayTasks]);
+
+  // 筛选后的展示列表
+  const visibleTasks = useMemo(() => {
+    const keyword = searchText.trim().toLowerCase();
+    return dayTasks.filter((t) => {
+      if (filterStatus === 'todo' && t.completed) return false;
+      if (filterStatus === 'done' && !t.completed) return false;
+      if (activeTag && !t.tags.includes(activeTag)) return false;
+      if (keyword) {
+        const haystack = `${t.title} ${t.note} ${t.tags.join(' ')}`.toLowerCase();
+        if (!haystack.includes(keyword)) return false;
+      }
+      return true;
+    });
+  }, [dayTasks, filterStatus, activeTag, searchText]);
+
+  const doneCount = useMemo(() => dayTasks.filter((t) => t.completed).length, [dayTasks]);
+
+  const handleAddTask = () => {
+    const parsed = parseQuickTaskInput(inputText, inputPriority);
+    if (!parsed.title) return;
+
+    const maxOrder = dayTasks.reduce((max, t) => Math.max(max, t.order), 0);
+    const newTask: TaskItem = {
+      id: crypto.randomUUID(),
+      title: parsed.title,
+      note: '',
+      completed: false,
+      createdAt: new Date().toISOString(),
+      date: selectedDate,
+      priority: parsed.priority,
+      tags: parsed.tags,
+      order: maxOrder + 1,
+    };
+
+    commitTasks((prev) => [...prev, newTask]);
+    setInputText('');
+    setInputPriority('normal');
+    inputRef.current?.focus();
+  };
+
+  const handleToggleComplete = (id: string) => {
+    commitTasks((prev) =>
+      prev.map((t) =>
+        t.id === id
+          ? {
+              ...t,
+              completed: !t.completed,
+              completedAt: !t.completed ? new Date().toISOString() : undefined,
+            }
+          : t
+      )
+    );
+  };
+
+  const handleUpdateTask = (id: string, patch: Partial<TaskItem>) => {
+    commitTasks((prev) => prev.map((t) => (t.id === id ? { ...t, ...patch } : t)));
+  };
+
+  const handleDeleteTask = (id: string) => {
+    commitTasks((prev) => prev.filter((t) => t.id !== id));
+  };
+
+  const handleMoveTask = (id: string, direction: 'up' | 'down') => {
+    const idx = visibleTasks.findIndex((t) => t.id === id);
+    if (idx < 0) return;
+    const swapIdx = direction === 'up' ? idx - 1 : idx + 1;
+    if (swapIdx < 0 || swapIdx >= visibleTasks.length) return;
+
+    const current = visibleTasks[idx];
+    const target = visibleTasks[swapIdx];
+    if (current.completed !== target.completed) return;
+
+    commitTasks((prev) =>
+      prev.map((t) => {
+        if (t.id === current.id) return { ...t, order: target.order };
+        if (t.id === target.id) return { ...t, order: current.order };
+        return t;
+      })
+    );
+  };
+
+  const handleManualRollover = () => {
+    const today = getTodayString();
+    commitTasks((prev) => rolloverTasks(prev, today).tasks);
+  };
+
+  const handleCopyReport = async () => {
+    const markdown = buildDailyMarkdown(selectedDate, dayTasks);
+    try {
+      await navigator.clipboard.writeText(markdown);
+      setCopiedReport(true);
+      setTimeout(() => setCopiedReport(false), 1800);
+    } catch (err) {
+      console.error('复制日报失败:', err);
+    }
+  };
+
+  const cycleInputPriority = () => {
+    const idx = PRIORITY_ORDER.indexOf(inputPriority);
+    setInputPriority(PRIORITY_ORDER[(idx + 1) % PRIORITY_ORDER.length]);
+  };
+
+  if (!ready) {
+    return null;
+  }
+
+  return (
+    <div
+      className="h-full w-full p-1.5"
+      onClick={() => {
+        if (settingsOpen) setSettingsOpen(false);
+      }}
+    >
+      <div
+        className={`relative h-full w-full rounded-2xl border shadow-2xl backdrop-blur-2xl flex flex-col overflow-hidden transition-colors duration-200 ${theme.shellBg} ${theme.shellBorder}`}
+      >
+        {/* 顶部自定义标题栏 */}
+        <TitleBar
+          theme={theme}
+          alwaysOnTop={settings.alwaysOnTop}
+          copiedReport={copiedReport}
+          settingsOpen={settingsOpen}
+          onTogglePin={() => updateSettings({ alwaysOnTop: !settings.alwaysOnTop })}
+          onCopyReport={() => void handleCopyReport()}
+          onToggleSettings={() => setSettingsOpen((v) => !v)}
+          onMinimize={() => void window.devNoteAPI?.minimizeWindow()}
+          onHideToTray={() => void window.devNoteAPI?.hideToTray()}
+        />
+
+        {/* 设置浮层 */}
+        {settingsOpen && (
+          <div onClick={(e) => e.stopPropagation()}>
+            <SettingsPopover
+              theme={theme}
+              settings={settings}
+              onUpdateSettings={updateSettings}
+              onOpenDataDir={() => void window.devNoteAPI?.openDataDir()}
+              onQuitApp={() => void window.devNoteAPI?.quitApp()}
+            />
+          </div>
+        )}
+
+        {/* 日期切换与进度条 */}
+        <DateNavigator
+          theme={theme}
+          selectedDate={selectedDate}
+          totalCount={dayTasks.length}
+          doneCount={doneCount}
+          pendingRolloverCount={pendingRolloverCount}
+          onPrevDay={() => {
+            setSelectedDate((d) => shiftDateKey(d, -1));
+            setActiveTag(null);
+          }}
+          onNextDay={() => {
+            setSelectedDate((d) => shiftDateKey(d, 1));
+            setActiveTag(null);
+          }}
+          onGoToday={() => {
+            setSelectedDate(getTodayString());
+            setActiveTag(null);
+          }}
+          onManualRollover={handleManualRollover}
+        />
+
+        {/* 筛选条 + 搜索 */}
+        <div className="px-3.5 pb-2 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1">
+            {(
+              [
+                { id: 'all', label: '全部' },
+                { id: 'todo', label: '待办' },
+                { id: 'done', label: '已完成' },
+              ] as const
+            ).map((tab) => {
+              const active = filterStatus === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setFilterStatus(tab.id)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors cursor-pointer ${
+                    active
+                      ? `${theme.accentSoftBg} ${theme.accentText}`
+                      : `${theme.textMuted} hover:bg-black/5`
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setSearchOpen((v) => !v);
+              if (searchOpen) setSearchText('');
+            }}
+            title="搜索任务"
+            className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
+              searchOpen || searchText
+                ? `${theme.accentSoftBg} ${theme.accentText}`
+                : `${theme.textMuted} hover:bg-black/5`
+            }`}
+          >
+            <Search className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        {/* 展开搜索框 */}
+        {searchOpen && (
+          <div className="px-3.5 pb-2">
+            <div
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border ${theme.inputBg} ${theme.cardBorder}`}
+            >
+              <Search className={`w-3.5 h-3.5 ${theme.textMuted}`} />
+              <input
+                type="text"
+                autoFocus
+                value={searchText}
+                onChange={(e) => setSearchText(e.target.value)}
+                placeholder="筛选标题、备注或标签..."
+                className={`flex-1 bg-transparent text-xs outline-none ${theme.textPrimary} placeholder:opacity-50`}
+              />
+              {searchText && (
+                <button
+                  type="button"
+                  onClick={() => setSearchText('')}
+                  className={`cursor-pointer ${theme.textMuted}`}
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* 标签快捷筛选 */}
+        {dayTags.length > 0 && (
+          <div className="px-3.5 pb-2 flex items-center gap-1.5 overflow-x-auto custom-scroll">
+            {activeTag && (
+              <button
+                type="button"
+                onClick={() => setActiveTag(null)}
+                className={`shrink-0 text-[10px] px-2 py-0.5 rounded-full border cursor-pointer ${theme.cardBorder} ${theme.textMuted}`}
+              >
+                清除标签
+              </button>
+            )}
+            {dayTags.map((tag) => {
+              const selected = activeTag === tag;
+              return (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={() => setActiveTag(selected ? null : tag)}
+                  className={`shrink-0 text-[10px] px-2 py-0.5 rounded-full transition-colors cursor-pointer ${
+                    selected
+                      ? `${theme.accentBg} text-white`
+                      : `${theme.tagBg} ${theme.tagText}`
+                  }`}
+                >
+                  #{tag}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* 任务列表主体 */}
+        <main className="flex-1 overflow-y-auto px-3.5 py-1 space-y-2 custom-scroll">
+          {visibleTasks.length === 0 ? (
+            <div className="h-full min-h-40 flex flex-col items-center justify-center text-center px-6 opacity-75">
+              <Sparkles className={`w-7 h-7 mb-2 ${theme.accentText}`} />
+              <p className={`text-xs font-medium ${theme.textSecondary}`}>
+                {dayTasks.length === 0 ? '今天还没有任务，记下第一条吧' : '当前筛选下没有匹配任务'}
+              </p>
+              <p className={`text-[11px] mt-1 ${theme.textMuted}`}>
+                在下方输入后按 Enter 快速添加
+              </p>
+            </div>
+          ) : (
+            visibleTasks.map((task, idx) => {
+              const prev = visibleTasks[idx - 1];
+              const next = visibleTasks[idx + 1];
+              return (
+                <TaskCard
+                  key={task.id}
+                  task={task}
+                  theme={theme}
+                  canMoveUp={Boolean(prev && prev.completed === task.completed)}
+                  canMoveDown={Boolean(next && next.completed === task.completed)}
+                  onToggleComplete={handleToggleComplete}
+                  onUpdateTask={handleUpdateTask}
+                  onDeleteTask={handleDeleteTask}
+                  onMoveTask={handleMoveTask}
+                  onSelectTag={(tag) => setActiveTag((cur) => (cur === tag ? null : tag))}
+                />
+              );
+            })
+          )}
+        </main>
+
+        {/* 底部极速任务输入区 */}
+        <footer className={`px-3.5 pt-2 pb-3 border-t ${theme.shellBorder} ${theme.headerBg}`}>
+          <div
+            className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 transition-colors focus-within:border-indigo-400/70 ${theme.inputBg} ${theme.cardBorder}`}
+          >
+            <button
+              type="button"
+              onClick={cycleInputPriority}
+              title={`新任务优先级：${PRIORITY_META[inputPriority].label}（点击切换）`}
+              className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
+                inputPriority === 'normal'
+                  ? `${theme.textMuted} hover:bg-black/10`
+                  : PRIORITY_META[inputPriority].badge
+              }`}
+            >
+              <Flag className="w-3.5 h-3.5" />
+            </button>
+
+            <input
+              ref={inputRef}
+              type="text"
+              value={inputText}
+              onChange={(e) => setInputText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                  handleAddTask();
+                }
+              }}
+              placeholder="记一条今日任务... 支持 #标签 !高"
+              className={`flex-1 bg-transparent text-[13px] outline-none ${theme.textPrimary} placeholder:opacity-45`}
+            />
+
+            <button
+              type="button"
+              onClick={handleAddTask}
+              disabled={!inputText.trim()}
+              title="添加任务 (Enter)"
+              className={`w-7 h-7 rounded-lg flex items-center justify-center text-white transition-all shrink-0 cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${theme.accentBg}`}
+            >
+              <Plus className="w-4 h-4" />
+            </button>
+          </div>
+          <div className={`mt-1.5 flex items-center justify-between text-[10px] px-1 ${theme.textMuted}`}>
+            <span>回车新增 · 双击编辑 · 支持 #标签 !紧急</span>
+            <span className="font-mono">Alt+N</span>
+          </div>
+        </footer>
+      </div>
+    </div>
+  );
+}
+export default App;
