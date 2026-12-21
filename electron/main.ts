@@ -5,6 +5,7 @@ import {
   ipcMain,
   Menu,
   nativeImage,
+  screen,
   shell,
   Tray,
 } from 'electron';
@@ -166,14 +167,23 @@ function updateTrayMenu(): void {
 function createWindow(): void {
   currentStore = readStoreFromDisk();
   const bounds = currentStore.windowBounds ?? DEFAULT_BOUNDS;
+  const winWidth = Math.max(350, bounds.width || DEFAULT_BOUNDS.width);
+  const winHeight = Math.max(480, bounds.height || DEFAULT_BOUNDS.height);
+
+  // 首次启动时默认定位在主屏右上角，符合桌面便签习惯
+  const workArea = screen.getPrimaryDisplay().workArea;
+  const defaultX = Math.max(workArea.x + 24, workArea.x + workArea.width - winWidth - 36);
+  const defaultY = workArea.y + 36;
 
   mainWindow = new BrowserWindow({
-    width: Math.max(350, bounds.width || DEFAULT_BOUNDS.width),
-    height: Math.max(480, bounds.height || DEFAULT_BOUNDS.height),
-    x: bounds.x,
-    y: bounds.y,
+    title: 'DevNote · 每日任务便签',
+    width: winWidth,
+    height: winHeight,
+    x: typeof bounds.x === 'number' ? bounds.x : defaultX,
+    y: typeof bounds.y === 'number' ? bounds.y : defaultY,
     minWidth: 350,
     minHeight: 480,
+    show: false,
     frame: false,
     transparent: true,
     hasShadow: true,
@@ -188,6 +198,16 @@ function createWindow(): void {
       sandbox: false,
     },
   });
+
+  const revealWindow = () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    mainWindow.show();
+    mainWindow.moveTop();
+    mainWindow.focus();
+  };
+
+  mainWindow.once('ready-to-show', revealWindow);
+  mainWindow.webContents.once('did-finish-load', revealWindow);
 
   const devServerUrl = process.env.VITE_DEV_SERVER_URL;
   if (devServerUrl) {
