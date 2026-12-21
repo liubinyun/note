@@ -34,11 +34,17 @@ export interface WindowBounds {
   height: number;
 }
 
+export interface BallPosition {
+  x: number;
+  y: number;
+}
+
 export interface NoteStoreData {
   version: number;
   tasks: TaskItem[];
   settings: AppSettings;
   windowBounds?: WindowBounds;
+  ballPosition?: BallPosition;
   lastRolloverDate?: string;
 }
 
@@ -50,11 +56,18 @@ export interface DevNoteAPI {
   setLaunchAtLogin: (enabled: boolean) => Promise<boolean>;
   minimizeWindow: () => Promise<void>;
   hideToTray: () => Promise<void>;
+  collapseToBall: () => Promise<void>;
+  togglePanel: () => Promise<void>;
+  moveBallBy: (dx: number, dy: number) => Promise<void>;
+  snapBallToEdge: () => Promise<void>;
+  updateTodoCount: (count: number) => Promise<void>;
   quitApp: () => Promise<void>;
   openDataDir: () => Promise<void>;
   onSettingsSync: (
     callback: (patch: Partial<AppSettings>) => void
   ) => () => void;
+  onTodoCountChange: (callback: (count: number) => void) => () => void;
+  onPanelVisibilityChange: (callback: (visible: boolean) => void) => () => void;
 }
 
 declare global {

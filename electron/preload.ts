@@ -9,6 +9,11 @@ const api: DevNoteAPI = {
   setLaunchAtLogin: (enabled: boolean) => ipcRenderer.invoke('app:set-launch-at-login', enabled),
   minimizeWindow: () => ipcRenderer.invoke('window:minimize'),
   hideToTray: () => ipcRenderer.invoke('window:hide'),
+  collapseToBall: () => ipcRenderer.invoke('window:collapse-to-ball'),
+  togglePanel: () => ipcRenderer.invoke('ball:toggle-panel'),
+  moveBallBy: (dx: number, dy: number) => ipcRenderer.invoke('ball:move-by', dx, dy),
+  snapBallToEdge: () => ipcRenderer.invoke('ball:snap-to-edge'),
+  updateTodoCount: (count: number) => ipcRenderer.invoke('ball:update-todo-count', count),
   quitApp: () => ipcRenderer.invoke('app:quit'),
   openDataDir: () => ipcRenderer.invoke('app:open-data-dir'),
   onSettingsSync: (callback: (patch: Partial<AppSettings>) => void) => {
@@ -18,6 +23,24 @@ const api: DevNoteAPI = {
     ipcRenderer.on('settings:sync', listener);
     return () => {
       ipcRenderer.removeListener('settings:sync', listener);
+    };
+  },
+  onTodoCountChange: (callback: (count: number) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, count: number) => {
+      callback(count);
+    };
+    ipcRenderer.on('ball:todo-count', listener);
+    return () => {
+      ipcRenderer.removeListener('ball:todo-count', listener);
+    };
+  },
+  onPanelVisibilityChange: (callback: (visible: boolean) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, visible: boolean) => {
+      callback(visible);
+    };
+    ipcRenderer.on('panel:visibility', listener);
+    return () => {
+      ipcRenderer.removeListener('panel:visibility', listener);
     };
   },
 };

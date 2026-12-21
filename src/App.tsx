@@ -16,7 +16,7 @@ const LOCAL_STORAGE_KEY = 'devnote-browser-fallback-v1';
 const DEFAULT_SETTINGS: AppSettings = {
   theme: 'midnight',
   opacity: 0.96,
-  alwaysOnTop: false,
+  alwaysOnTop: true,
   autoRollover: true,
   launchAtLogin: false,
   shortcut: 'Alt+N',
@@ -347,8 +347,8 @@ export function App() {
           onTogglePin={() => updateSettings({ alwaysOnTop: !settings.alwaysOnTop })}
           onCopyReport={() => void handleCopyReport()}
           onToggleSettings={() => setSettingsOpen((v) => !v)}
-          onMinimize={() => void window.devNoteAPI?.minimizeWindow()}
-          onHideToTray={() => void window.devNoteAPI?.hideToTray()}
+          onMinimize={() => void window.devNoteAPI?.collapseToBall()}
+          onHideToTray={() => void window.devNoteAPI?.collapseToBall()}
         />
 
         {/* 设置浮层 */}

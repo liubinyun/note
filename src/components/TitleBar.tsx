@@ -95,7 +95,7 @@ export function TitleBar({
         <button
           type="button"
           onClick={onMinimize}
-          title="最小化"
+          title="收起为悬浮球"
           className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${theme.textSecondary} hover:bg-black/10`}
         >
           <Minus className="w-3.5 h-3.5" />
@@ -104,7 +104,7 @@ export function TitleBar({
         <button
           type="button"
           onClick={onHideToTray}
-          title="隐藏到系统托盘 (Alt+N 唤起)"
+          title="收起为悬浮球 (Alt+N 唤起)"
           className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${theme.textSecondary} hover:bg-rose-500/20 hover:text-rose-400`}
         >
           <X className="w-3.5 h-3.5" />
