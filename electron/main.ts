@@ -116,7 +116,14 @@ function logDebug(msg: string): void {
 }
 
 function createTrayIcon(): Electron.NativeImage {
-  // Windows 下 nativeImage 不支持 SVG DataURL，直接用 16x16 BGRA 像素缓冲区绘制蓝紫圆球图标
+  const iconPath = path.join(__dirname, '../build/icon.png');
+  if (fs.existsSync(iconPath)) {
+    const img = nativeImage.createFromPath(iconPath);
+    if (!img.isEmpty()) {
+      return img.resize({ width: 16, height: 16 });
+    }
+  }
+  // 兜底：16x16 BGRA 像素缓冲区绘制蓝紫圆球图标
   const size = 16;
   const buf = Buffer.alloc(size * size * 4);
   const cx = 7.5;
@@ -128,12 +135,10 @@ function createTrayIcon(): Electron.NativeImage {
       const idx = (y * size + x) * 4;
       const dist = Math.hypot(x - cx, y - cy);
       if (dist <= r) {
-        // 渐变：靛蓝 (#6366f1) -> 天蓝 (#38bdf8)
         const t = (x + y) / (size * 2);
         const red = Math.round(99 * (1 - t) + 56 * t);
         const green = Math.round(102 * (1 - t) + 189 * t);
         const blue = Math.round(241 * (1 - t) + 248 * t);
-        // 简单白色对勾像素
         const isCheck =
           (x === 4 && y === 8) ||
           (x === 5 && y === 9) ||
@@ -143,7 +148,6 @@ function createTrayIcon(): Electron.NativeImage {
           (x === 9 && y === 7) ||
           (x === 10 && y === 6) ||
           (x === 11 && y === 5);
-        // createFromBitmap 在 Windows 上期望 BGRA 顺序
         buf[idx] = isCheck ? 255 : blue;
         buf[idx + 1] = isCheck ? 255 : green;
         buf[idx + 2] = isCheck ? 255 : red;
