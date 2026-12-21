@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Flag, Plus, Search, Sparkles, X } from 'lucide-react';
+import { Flag, Layers, Plus, Search, Sparkles, Wand2, X } from 'lucide-react';
 import { DateNavigator } from './components/DateNavigator';
 import { SettingsPopover } from './components/SettingsPopover';
+import { SmartImportModal } from './components/SmartImportModal';
 import { TaskCard } from './components/TaskCard';
 import { TitleBar } from './components/TitleBar';
 import type { AppSettings, NoteStoreData, TaskItem, TaskPriority } from './types/note';
 import { getTodayString, shiftDateKey } from './utils/date';
 import { buildDailyMarkdown, parseQuickTaskInput } from './utils/parser';
+import type { SmartDraftTask } from './utils/smartSplit';
 import { PRIORITY_META, PRIORITY_ORDER, THEMES } from './utils/themes';
 
 type FilterStatus = 'all' | 'todo' | 'done';
@@ -14,8 +16,8 @@ type FilterStatus = 'all' | 'todo' | 'done';
 const LOCAL_STORAGE_KEY = 'devnote-browser-fallback-v1';
 
 const DEFAULT_SETTINGS: AppSettings = {
-  theme: 'midnight',
-  opacity: 0.96,
+  theme: 'pure',
+  opacity: 0.98,
   alwaysOnTop: true,
   autoRollover: true,
   launchAtLogin: false,
@@ -82,6 +84,9 @@ export function App() {
   const [activeTag, setActiveTag] = useState<string | null>(null);
   const [searchText, setSearchText] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
+  const [groupByCategory, setGroupByCategory] = useState(true);
+  const [smartImportOpen, setSmartImportOpen] = useState(false);
+  const [smartImportInitial, setSmartImportInitial] = useState('');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [copiedReport, setCopiedReport] = useState(false);
 
@@ -89,7 +94,7 @@ export function App() {
   const [inputPriority, setInputPriority] = useState<TaskPriority>('normal');
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const theme = THEMES[settings.theme] ?? THEMES.midnight;
+  const theme = THEMES[settings.theme] ?? THEMES.pure;
 
   const persistStore = useCallback((nextTasks: TaskItem[], nextSettings: AppSettings) => {
     const payload: NoteStoreData = {
@@ -239,6 +244,38 @@ export function App() {
 
   const doneCount = useMemo(() => dayTasks.filter((t) => t.completed).length, [dayTasks]);
 
+  // 按主分类（第一个标签）分组，方便逐类打勾
+  const groupedTasks = useMemo(() => {
+    const groups = new Map<string, TaskItem[]>();
+    for (const task of visibleTasks) {
+      const category = task.tags[0] ?? '未分类';
+      const list = groups.get(category) ?? [];
+      list.push(task);
+      groups.set(category, list);
+    }
+    return Array.from(groups.entries());
+  }, [visibleTasks]);
+
+  const handleSmartImportConfirm = (drafts: SmartDraftTask[]) => {
+    const now = new Date().toISOString();
+    let nextOrder = dayTasks.reduce((max, t) => Math.max(max, t.order), 0) + 1;
+    const newItems: TaskItem[] = drafts.map((d) => ({
+      id: crypto.randomUUID(),
+      title: d.title,
+      note: '',
+      completed: false,
+      createdAt: now,
+      date: selectedDate,
+      priority: d.priority,
+      tags: d.tags,
+      order: nextOrder++,
+    }));
+    commitTasks((prev) => [...prev, ...newItems]);
+    setSmartImportOpen(false);
+    setSmartImportInitial('');
+    setInputText('');
+  };
+
   const handleAddTask = () => {
     const parsed = parseQuickTaskInput(inputText, inputPriority);
     if (!parsed.title) return;
@@ -386,7 +423,7 @@ export function App() {
           onManualRollover={handleManualRollover}
         />
 
-        {/* 筛选条 + 搜索 */}
+        {/* 筛选条 + 分组 + 搜索 */}
         <div className="px-3.5 pb-2 flex items-center justify-between gap-2">
           <div className="flex items-center gap-1">
             {(
@@ -414,21 +451,36 @@ export function App() {
             })}
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              setSearchOpen((v) => !v);
-              if (searchOpen) setSearchText('');
-            }}
-            title="搜索任务"
-            className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
-              searchOpen || searchText
-                ? `${theme.accentSoftBg} ${theme.accentText}`
-                : `${theme.textMuted} hover:bg-black/5`
-            }`}
-          >
-            <Search className="w-3.5 h-3.5" />
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setGroupByCategory((v) => !v)}
+              title={groupByCategory ? '当前：按分类分组（点击切换平铺）' : '按分类分组展示'}
+              className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
+                groupByCategory
+                  ? `${theme.accentSoftBg} ${theme.accentText}`
+                  : `${theme.textMuted} hover:bg-black/5`
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setSearchOpen((v) => !v);
+                if (searchOpen) setSearchText('');
+              }}
+              title="搜索任务"
+              className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
+                searchOpen || searchText
+                  ? `${theme.accentSoftBg} ${theme.accentText}`
+                  : `${theme.textMuted} hover:bg-black/5`
+              }`}
+            >
+              <Search className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
 
         {/* 展开搜索框 */}
@@ -500,9 +552,44 @@ export function App() {
                 {dayTasks.length === 0 ? '今天还没有任务，记下第一条吧' : '当前筛选下没有匹配任务'}
               </p>
               <p className={`text-[11px] mt-1 ${theme.textMuted}`}>
-                在下方输入后按 Enter 快速添加
+                在下方直接粘贴多行任务，自动拆解归类
               </p>
             </div>
+          ) : groupByCategory ? (
+            groupedTasks.map(([category, items]) => {
+              const groupDone = items.filter((i) => i.completed).length;
+              return (
+                <div key={category} className="space-y-1.5 pb-1">
+                  <div className="flex items-center justify-between px-1 pt-1">
+                    <span className={`text-[11px] font-semibold ${theme.accentText}`}>
+                      #{category}
+                    </span>
+                    <span className={`text-[10px] font-mono ${theme.textMuted}`}>
+                      {groupDone}/{items.length}
+                    </span>
+                  </div>
+                  {items.map((task) => {
+                    const idx = visibleTasks.findIndex((t) => t.id === task.id);
+                    const prev = visibleTasks[idx - 1];
+                    const next = visibleTasks[idx + 1];
+                    return (
+                      <TaskCard
+                        key={task.id}
+                        task={task}
+                        theme={theme}
+                        canMoveUp={Boolean(prev && prev.completed === task.completed)}
+                        canMoveDown={Boolean(next && next.completed === task.completed)}
+                        onToggleComplete={handleToggleComplete}
+                        onUpdateTask={handleUpdateTask}
+                        onDeleteTask={handleDeleteTask}
+                        onMoveTask={handleMoveTask}
+                        onSelectTag={(tag) => setActiveTag((cur) => (cur === tag ? null : tag))}
+                      />
+                    );
+                  })}
+                </div>
+              );
+            })
           ) : (
             visibleTasks.map((task, idx) => {
               const prev = visibleTasks[idx - 1];
@@ -525,18 +612,43 @@ export function App() {
           )}
         </main>
 
+        {/* 智能拆解弹窗 */}
+        {smartImportOpen && (
+          <SmartImportModal
+            theme={theme}
+            initialText={smartImportInitial}
+            onClose={() => {
+              setSmartImportOpen(false);
+              setSmartImportInitial('');
+            }}
+            onConfirm={handleSmartImportConfirm}
+          />
+        )}
+
         {/* 底部极速任务输入区 */}
         <footer className={`px-3.5 pt-2 pb-3 border-t ${theme.shellBorder} ${theme.headerBg}`}>
           <div
-            className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 transition-colors focus-within:border-indigo-400/70 ${theme.inputBg} ${theme.cardBorder}`}
+            className={`flex items-center gap-1.5 rounded-xl border px-2 py-1.5 transition-colors focus-within:border-blue-500/70 ${theme.inputBg} ${theme.cardBorder}`}
           >
+            <button
+              type="button"
+              onClick={() => {
+                setSmartImportInitial(inputText);
+                setSmartImportOpen(true);
+              }}
+              title="智能拆解多条散乱任务"
+              className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 transition-colors cursor-pointer ${theme.accentSoftBg} ${theme.accentText}`}
+            >
+              <Wand2 className="w-3.5 h-3.5" />
+            </button>
+
             <button
               type="button"
               onClick={cycleInputPriority}
               title={`新任务优先级：${PRIORITY_META[inputPriority].label}（点击切换）`}
               className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
                 inputPriority === 'normal'
-                  ? `${theme.textMuted} hover:bg-black/10`
+                  ? `${theme.textMuted} hover:bg-black/5`
                   : PRIORITY_META[inputPriority].badge
               }`}
             >
@@ -548,12 +660,20 @@ export function App() {
               type="text"
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
+              onPaste={(e) => {
+                const pasted = e.clipboardData.getData('text');
+                if (pasted && (pasted.includes('\n') || pasted.includes('\r'))) {
+                  e.preventDefault();
+                  setSmartImportInitial(pasted);
+                  setSmartImportOpen(true);
+                }
+              }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
                   handleAddTask();
                 }
               }}
-              placeholder="记一条今日任务... 支持 #标签 !高"
+              placeholder="输入任务或直接粘贴多行自动拆解..."
               className={`flex-1 bg-transparent text-[13px] outline-none ${theme.textPrimary} placeholder:opacity-45`}
             />
 
@@ -568,7 +688,7 @@ export function App() {
             </button>
           </div>
           <div className={`mt-1.5 flex items-center justify-between text-[10px] px-1 ${theme.textMuted}`}>
-            <span>回车新增 · 双击编辑 · 支持 #标签 !紧急</span>
+            <span>直接 Ctrl+V 多行文本可自动拆解归类</span>
             <span className="font-mono">Alt+N</span>
           </div>
         </footer>

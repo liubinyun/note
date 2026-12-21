@@ -1,6 +1,6 @@
 export type TaskPriority = 'urgent' | 'high' | 'normal' | 'low';
 
-export type ThemeId = 'midnight' | 'paper' | 'mint' | 'lavender';
+export type ThemeId = 'pure' | 'midnight' | 'paper' | 'mint' | 'lavender';
 
 export interface TaskItem {
   id: string;

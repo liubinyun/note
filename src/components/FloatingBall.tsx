@@ -120,28 +120,30 @@ export function FloatingBall() {
         }`}
         style={{
           background: panelOpen
-            ? 'linear-gradient(135deg, #4f46e5 0%, #0ea5e9 100%)'
-            : 'linear-gradient(135deg, #1e293b 0%, #312e81 55%, #0284c7 100%)',
+            ? 'linear-gradient(135deg, #2563eb 0%, #38bdf8 100%)'
+            : 'linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%)',
           boxShadow: panelOpen
-            ? '0 6px 20px rgba(99, 102, 241, 0.55), inset 0 1px 1px rgba(255,255,255,0.4)'
-            : '0 6px 18px rgba(15, 23, 42, 0.45), inset 0 1px 1px rgba(255,255,255,0.3)',
-          border: '1.5px solid rgba(255, 255, 255, 0.28)',
+            ? '0 6px 20px rgba(37, 99, 235, 0.45), inset 0 1px 1px rgba(255,255,255,0.4)'
+            : '0 6px 18px rgba(15, 23, 42, 0.22), 0 1px 4px rgba(15, 23, 42, 0.12)',
+          border: panelOpen
+            ? '1.5px solid rgba(255, 255, 255, 0.4)'
+            : '1.5px solid rgba(226, 232, 240, 0.95)',
         }}
       >
         {/* 内部中心图标 */}
         {panelOpen ? (
           <X className="w-5 h-5 text-white stroke-[2.6]" />
         ) : (
-          <CheckSquare className="w-5 h-5 text-white stroke-[2.2]" />
+          <CheckSquare className="w-5 h-5 text-blue-600 stroke-[2.3]" />
         )}
 
         {/* 右上角待办数 / 已清零角标 */}
         {todoCount > 0 ? (
-          <span className="absolute -top-1 -right-1 min-w-[20px] h-[20px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold leading-none flex items-center justify-center shadow-md border-2 border-[#141824]">
+          <span className="absolute -top-1 -right-1 min-w-[20px] h-[20px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold leading-none flex items-center justify-center shadow-md border-2 border-white">
             {todoCount > 99 ? '99+' : todoCount}
           </span>
         ) : (
-          <span className="absolute -top-0.5 -right-0.5 w-[18px] h-[18px] rounded-full bg-emerald-500 text-white flex items-center justify-center shadow-md border-2 border-[#141824]">
+          <span className="absolute -top-0.5 -right-0.5 w-[18px] h-[18px] rounded-full bg-emerald-500 text-white flex items-center justify-center shadow-md border-2 border-white">
             <Check className="w-2.5 h-2.5 stroke-[3.5]" />
           </span>
         )}

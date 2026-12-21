@@ -17,8 +17,8 @@ const BALL_SIZE = 72;
 const EDGE_MARGIN = 12;
 
 const DEFAULT_SETTINGS: AppSettings = {
-  theme: 'midnight',
-  opacity: 0.96,
+  theme: 'pure',
+  opacity: 0.98,
   alwaysOnTop: true,
   autoRollover: true,
   launchAtLogin: false,

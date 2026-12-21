@@ -26,6 +26,30 @@ export interface ThemePalette {
 }
 
 export const THEMES: Record<ThemeId, ThemePalette> = {
+  pure: {
+    id: 'pure',
+    name: '极简纯白',
+    swatch: '#ffffff',
+    isDark: false,
+    shellBg: 'bg-white/97',
+    shellBorder: 'border-slate-200/90',
+    headerBg: 'bg-slate-50/85',
+    cardBg: 'bg-slate-50/75',
+    cardHoverBg: 'hover:bg-slate-100/80',
+    cardBorder: 'border-slate-200/80',
+    inputBg: 'bg-white',
+    textPrimary: 'text-slate-800',
+    textSecondary: 'text-slate-600',
+    textMuted: 'text-slate-400',
+    accentBg: 'bg-blue-600 hover:bg-blue-500',
+    accentText: 'text-blue-600',
+    accentSoftBg: 'bg-blue-500/10',
+    tagBg: 'bg-slate-200/70',
+    tagText: 'text-slate-700',
+    progressTrack: 'bg-slate-200/80',
+    progressFill: 'bg-gradient-to-r from-blue-500 to-sky-400',
+    popoverBg: 'bg-white/98 border-slate-200',
+  },
   midnight: {
     id: 'midnight',
     name: '深空极客',
