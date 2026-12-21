@@ -105,19 +105,58 @@ function writeStoreToDisk(data: NoteStoreData): boolean {
   }
 }
 
+function logDebug(msg: string): void {
+  try {
+    const logPath = path.join(app.getPath('userData'), 'debug.log');
+    fs.mkdirSync(path.dirname(logPath), { recursive: true });
+    fs.appendFileSync(logPath, `[${new Date().toISOString()}] ${msg}\n`, 'utf-8');
+  } catch {
+    // ignore
+  }
+}
+
 function createTrayIcon(): Electron.NativeImage {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
-    <defs>
-      <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0%" stop-color="#6366f1"/>
-        <stop offset="100%" stop-color="#38bdf8"/>
-      </linearGradient>
-    </defs>
-    <circle cx="16" cy="16" r="14" fill="url(#g)"/>
-    <path d="M10 16.5L14.2 20.8L22.5 11.8" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-  </svg>`;
-  const dataUrl = `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`;
-  return nativeImage.createFromDataURL(dataUrl).resize({ width: 16, height: 16 });
+  // Windows 下 nativeImage 不支持 SVG DataURL，直接用 16x16 BGRA 像素缓冲区绘制蓝紫圆球图标
+  const size = 16;
+  const buf = Buffer.alloc(size * size * 4);
+  const cx = 7.5;
+  const cy = 7.5;
+  const r = 7.2;
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const idx = (y * size + x) * 4;
+      const dist = Math.hypot(x - cx, y - cy);
+      if (dist <= r) {
+        // 渐变：靛蓝 (#6366f1) -> 天蓝 (#38bdf8)
+        const t = (x + y) / (size * 2);
+        const red = Math.round(99 * (1 - t) + 56 * t);
+        const green = Math.round(102 * (1 - t) + 189 * t);
+        const blue = Math.round(241 * (1 - t) + 248 * t);
+        // 简单白色对勾像素
+        const isCheck =
+          (x === 4 && y === 8) ||
+          (x === 5 && y === 9) ||
+          (x === 6 && y === 10) ||
+          (x === 7 && y === 9) ||
+          (x === 8 && y === 8) ||
+          (x === 9 && y === 7) ||
+          (x === 10 && y === 6) ||
+          (x === 11 && y === 5);
+        // createFromBitmap 在 Windows 上期望 BGRA 顺序
+        buf[idx] = isCheck ? 255 : blue;
+        buf[idx + 1] = isCheck ? 255 : green;
+        buf[idx + 2] = isCheck ? 255 : red;
+        buf[idx + 3] = 255;
+      } else {
+        buf[idx] = 0;
+        buf[idx + 1] = 0;
+        buf[idx + 2] = 0;
+        buf[idx + 3] = 0;
+      }
+    }
+  }
+  return nativeImage.createFromBitmap(buf, { width: size, height: size });
 }
 
 function getDefaultBallPosition(): BallPosition {
@@ -262,6 +301,7 @@ function updateTrayMenu(): void {
 
 function createBallWindow(): void {
   const initialPos = clampBallPosition(currentStore.ballPosition ?? getDefaultBallPosition());
+  logDebug(`createBallWindow initialPos=${JSON.stringify(initialPos)}`);
 
   ballWindow = new BrowserWindow({
     title: 'DevNote 悬浮球',
@@ -278,7 +318,7 @@ function createBallWindow(): void {
     fullscreenable: false,
     skipTaskbar: true,
     alwaysOnTop: true,
-    show: false,
+    show: true,
     backgroundColor: '#00000000',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -298,11 +338,24 @@ function createBallWindow(): void {
     ballWindow.loadFile(path.join(__dirname, '../dist/index.html'), { hash: 'ball' });
   }
 
+  ballWindow.webContents.on('did-fail-load', (_e, code, desc, url) => {
+    logDebug(`ball did-fail-load code=${code} desc=${desc} url=${url}`);
+  });
+  ballWindow.webContents.on('console-message', (_e, level, msg) => {
+    logDebug(`ball console[${level}]: ${msg}`);
+  });
+
   const revealBall = () => {
     if (!ballWindow || ballWindow.isDestroyed()) return;
-    ballWindow.showInactive();
+    ballWindow.show();
     ballWindow.setAlwaysOnTop(true, 'screen-saver');
+    ballWindow.moveTop();
     ballWindow.webContents.send('ball:todo-count', currentTodoCount);
+    logDebug(
+      `ball revealed visible=${ballWindow.isVisible()} bounds=${JSON.stringify(
+        ballWindow.getBounds()
+      )} url=${ballWindow.webContents.getURL()}`
+    );
   };
 
   ballWindow.once('ready-to-show', revealBall);
