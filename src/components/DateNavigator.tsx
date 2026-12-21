@@ -29,24 +29,24 @@ export function DateNavigator({
   const percent = totalCount === 0 ? 0 : Math.round((doneCount / totalCount) * 100);
 
   return (
-    <section className="px-3.5 pt-3 pb-2">
+    <section className="px-3 pt-2 pb-1.5">
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1">
           <button
             type="button"
             onClick={onPrevDay}
             title="前一天"
-            className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${theme.cardBg} ${theme.cardHoverBg} ${theme.textSecondary}`}
+            className={`w-6 h-6 rounded-md flex items-center justify-center transition-colors cursor-pointer ${theme.cardBg} ${theme.cardHoverBg} ${theme.textSecondary}`}
           >
-            <ChevronLeft className="w-4 h-4" />
+            <ChevronLeft className="w-3.5 h-3.5" />
           </button>
 
           <div className="px-1">
             <div className="flex items-baseline gap-1.5">
-              <h1 className={`text-base font-bold tracking-tight ${theme.textPrimary}`}>
+              <h1 className={`text-sm font-bold tracking-tight ${theme.textPrimary}`}>
                 {primary}
               </h1>
-              <span className={`text-xs ${theme.textMuted}`}>{secondary}</span>
+              <span className={`text-[11px] ${theme.textMuted}`}>{secondary}</span>
             </div>
           </div>
 
@@ -54,9 +54,9 @@ export function DateNavigator({
             type="button"
             onClick={onNextDay}
             title="后一天"
-            className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${theme.cardBg} ${theme.cardHoverBg} ${theme.textSecondary}`}
+            className={`w-6 h-6 rounded-md flex items-center justify-center transition-colors cursor-pointer ${theme.cardBg} ${theme.cardHoverBg} ${theme.textSecondary}`}
           >
-            <ChevronRight className="w-4 h-4" />
+            <ChevronRight className="w-3.5 h-3.5" />
           </button>
         </div>
 
@@ -65,7 +65,7 @@ export function DateNavigator({
             <button
               type="button"
               onClick={onGoToday}
-              className={`h-7 px-2.5 rounded-lg text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer ${theme.accentSoftBg} ${theme.accentText}`}
+              className={`h-6 px-2 rounded-md text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer ${theme.accentSoftBg} ${theme.accentText}`}
             >
               <Calendar className="w-3 h-3" />
               今天
@@ -80,14 +80,14 @@ export function DateNavigator({
       </div>
 
       {/* 今日进度条 */}
-      <div className="mt-2.5 flex items-center gap-2">
-        <div className={`flex-1 h-1.5 rounded-full overflow-hidden ${theme.progressTrack}`}>
+      <div className="mt-1.5 flex items-center gap-2">
+        <div className={`flex-1 h-1 rounded-full overflow-hidden ${theme.progressTrack}`}>
           <div
             className={`h-full rounded-full transition-all duration-300 ${theme.progressFill}`}
             style={{ width: `${percent}%` }}
           />
         </div>
-        <span className={`text-[10px] font-mono w-8 text-right ${theme.textMuted}`}>
+        <span className={`text-[10px] font-mono w-7 text-right ${theme.textMuted}`}>
           {percent}%
         </span>
       </div>

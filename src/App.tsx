@@ -511,16 +511,16 @@ export function App() {
           </div>
         )}
 
-        {/* 标签快捷筛选 */}
-        {dayTags.length > 0 && (
-          <div className="px-3.5 pb-2 flex items-center gap-1.5 overflow-x-auto custom-scroll">
+        {/* 标签快捷筛选（仅在多于 1 个分类时展示，节省垂直空间） */}
+        {dayTags.length > 1 && (
+          <div className="px-3 pb-1.5 flex items-center gap-1 flex-wrap">
             {activeTag && (
               <button
                 type="button"
                 onClick={() => setActiveTag(null)}
-                className={`shrink-0 text-[10px] px-2 py-0.5 rounded-full border cursor-pointer ${theme.cardBorder} ${theme.textMuted}`}
+                className={`text-[10px] px-2 py-0.5 rounded-full border cursor-pointer ${theme.cardBorder} ${theme.textMuted}`}
               >
-                清除标签
+                全部
               </button>
             )}
             {dayTags.map((tag) => {
@@ -530,13 +530,13 @@ export function App() {
                   key={tag}
                   type="button"
                   onClick={() => setActiveTag(selected ? null : tag)}
-                  className={`shrink-0 text-[10px] px-2 py-0.5 rounded-full transition-colors cursor-pointer ${
+                  className={`text-[10px] px-2 py-0.5 rounded-full transition-colors cursor-pointer ${
                     selected
                       ? `${theme.accentBg} text-white`
                       : `${theme.tagBg} ${theme.tagText}`
                   }`}
                 >
-                  #{tag}
+                  {tag}
                 </button>
               );
             })}
@@ -544,7 +544,7 @@ export function App() {
         )}
 
         {/* 任务列表主体 */}
-        <main className="flex-1 overflow-y-auto px-3.5 py-1 space-y-2 custom-scroll">
+        <main className="flex-1 overflow-y-auto px-3 py-0.5 space-y-1.5 custom-scroll">
           {visibleTasks.length === 0 ? (
             <div className="h-full min-h-40 flex flex-col items-center justify-center text-center px-6 opacity-75">
               <Sparkles className={`w-7 h-7 mb-2 ${theme.accentText}`} />
@@ -559,10 +559,10 @@ export function App() {
             groupedTasks.map(([category, items]) => {
               const groupDone = items.filter((i) => i.completed).length;
               return (
-                <div key={category} className="space-y-1.5 pb-1">
-                  <div className="flex items-center justify-between px-1 pt-1">
+                <div key={category} className="space-y-1 pb-1">
+                  <div className="flex items-center justify-between px-1 pt-0.5">
                     <span className={`text-[11px] font-semibold ${theme.accentText}`}>
-                      #{category}
+                      {category}
                     </span>
                     <span className={`text-[10px] font-mono ${theme.textMuted}`}>
                       {groupDone}/{items.length}
@@ -577,6 +577,7 @@ export function App() {
                         key={task.id}
                         task={task}
                         theme={theme}
+                        hiddenCategoryTag={category}
                         canMoveUp={Boolean(prev && prev.completed === task.completed)}
                         canMoveDown={Boolean(next && next.completed === task.completed)}
                         onToggleComplete={handleToggleComplete}
